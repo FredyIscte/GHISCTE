@@ -1,0 +1,40 @@
+
+  /* Container do slider – afasta da linha do texto */
+  #rangeSlider {
+    margin-top: 12px;
+  }
+
+  /* Barra mais fina */
+  #rangeSlider .noUi-horizontal {
+    height: 6px;
+  }
+
+  /* Parte preenchida */
+  #rangeSlider .noUi-connects,
+  #rangeSlider .noUi-connect {
+    height: 6px;
+  }
+
+  /* Botões do slider */
+  #rangeSlider .noUi-handle {
+    width: 16px;
+    height: 16px;
+    top: -5px;
+    border-radius: 50%;
+  }
+
+  /* Tooltips */
+  #rangeSlider .noUi-tooltip {
+    font-size: 0.8rem;
+    padding: 2px 6px;
+    bottom: 110%;
+  }
+  /* Tamanho do slider (azul royal) */
+#rangeSlider {
+  max-width: 350px;
+}
+
+/* Parte preenchida do slider (azul royal) */
+#rangeSlider .noUi-connect {
+  background: #4169E1; /* Royal Blue */
+}
