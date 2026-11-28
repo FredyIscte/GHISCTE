@@ -13,5 +13,8 @@ public interface TurmaRepository
         extends JpaRepository<Turma, Integer> {
     Optional<Turma> findById(Integer id);
     Optional<Turma> findByUnidadeCurricularId(Integer id);
-    List<Turma> findByUnidadeCurricularCursoId(Integer idCurso);
+    List<Turma> findByUnidadeCurricularCursoIdAndUnidadeCurricularAnoCurricularAndUnidadeCurricularSemestre(
+            Integer idCurso,
+            Integer ano,
+            Integer semestre);
 }

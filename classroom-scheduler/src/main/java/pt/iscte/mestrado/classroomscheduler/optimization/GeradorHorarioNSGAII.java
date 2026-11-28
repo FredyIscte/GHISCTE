@@ -5,6 +5,7 @@ import org.uma.jmetal.algorithm.Algorithm;
 import org.uma.jmetal.solution.integersolution.IntegerSolution;
 import pt.iscte.mestrado.classroomscheduler.dto.HorarioDTO;
 import pt.iscte.mestrado.classroomscheduler.dto.PedidoGeracaoHorarioDTO;
+import pt.iscte.mestrado.classroomscheduler.dto.PesquisaHorarioVersaoDTO;
 import pt.iscte.mestrado.classroomscheduler.enums.EstadoEnum;
 import pt.iscte.mestrado.classroomscheduler.optimization.problem.GeracaoHorarioTurmasIntegerProblem;
 import pt.iscte.mestrado.classroomscheduler.optimization.problem.factory.GeracaoHorarioProblemFactory;
@@ -35,16 +36,16 @@ public class GeradorHorarioNSGAII {
     /**
      * Executa o NSGA-II e devolve uma lista de horários válidos.
      *
-     * @param idCurso id do curso
+     * @param filtro id do curso
      * @return um HorarioDTO por turma
      */
 
 
-    public List<HorarioDTO> gerar(Integer idCurso) {
+    public List<HorarioDTO> gerar(PesquisaHorarioVersaoDTO filtro) {
 
 
         PedidoGeracaoHorarioDTO pedido = new PedidoGeracaoHorarioDTO();
-        pedido.setTurmas(turmaService.getTurmaIdCurso(idCurso));
+        pedido.setTurmas(turmaService.getTurmaIdCurso(filtro));
         pedido.setSalas(salaService.procurarSalas());
 
 

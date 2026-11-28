@@ -149,7 +149,7 @@ public class HorarioControler {
      */
     @PostMapping("/gerarHorariosCurso")
     public List<HorarioDTO> gerarHorariosPorCurso(@RequestBody PesquisaHorarioVersaoDTO filtro) {
-        return geradorHorarioNSGAII.gerar(filtro.getIdCurso());
+        return geradorHorarioNSGAII.gerar(filtro);
     }
 
     /**

@@ -406,6 +406,7 @@ $(document).ready(function () {
         $('#resultadovalidacaoComparacao2').empty();
         preencherTabelaComparacao('#tabelaHorarioComparacao1', []);
         preencherTabelaComparacao('#tabelaHorarioComparacao2', []);
+        $('#cursoSelectComparacao').val('');
         $('#anoSelectComparacao').prop('disabled', true);
         $('#anoSelectComparacao').val('');
         $('#semestreSelectComparacao').prop('disabled', true);
@@ -588,16 +589,10 @@ $(document).ready(function () {
         }
     });
 
+
+
     $('#semestreSelectPessoal').change(function () {
-        const semestre = $(this).val();
-        const idUtilizador =$('#utilizadorSelect').val()
-
-
-        if(!semestre){
-            carregarHorarioPessoal(idUtilizador);
-        } else{
-            carregarHorarioPessoalPorSemestre(idUtilizador, semestre);
-        }
+        carregarHorario();
 
     });
 
@@ -1335,7 +1330,7 @@ function submeterAlteracaoHorario() {
                     ).hide();
 
                     const idUtilizador = $('#utilizadorSelect').val();
-                    carregarHorarioPessoal(idUtilizador);
+                    carregarHorario();
 
                 }
 
@@ -1932,7 +1927,7 @@ function validar(url, horariosEnviados, resultado) {
 function ativarHorario(idCurso, ano, semestre, versao) {
     const pedido = {
         idCurso: idCurso,
-        ano: ano,
+        anoCurricular: ano,
         semestre: semestre,
         versao1: versao
     };
@@ -1961,4 +1956,16 @@ function ativarHorario(idCurso, ano, semestre, versao) {
         },
 
     });
+}
+
+function carregarHorario() {
+    const semestre = $('#semestreSelectPessoal').val();
+    const idUtilizador = $('#utilizadorSelect').val()
+
+
+    if (!semestre) {
+        carregarHorarioPessoal(idUtilizador);
+    } else {
+        carregarHorarioPessoalPorSemestre(idUtilizador, semestre);
+    }
 }
