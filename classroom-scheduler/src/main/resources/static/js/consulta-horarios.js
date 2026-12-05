@@ -17,6 +17,7 @@ let pedidoHorarioCurso = 0;
 let pedidoComparacao = 0;
 let temporizadorGeracao = null;
 let pedidoGeracao = null;
+let controlosBloqueadosGeracao = [];
 
 // Utilizador atualmente apresentado no modal.
 let utilizadorEmEdicao = null;
@@ -857,6 +858,13 @@ function carregarVersoes(idCurso, ano, semestre) {
 /*
  * Consulta ou geração de horários do curso.
  */
+function desbloquearControlosGeracao() {
+    controlosBloqueadosGeracao.forEach(function (controlo) {
+        $(controlo.elemento).prop('disabled', controlo.desativado);
+    });
+    controlosBloqueadosGeracao = [];
+}
+
 function cancelarConsultaGeracao() {
     pedidoHorarioCurso++;
     clearTimeout(temporizadorGeracao);
@@ -865,6 +873,7 @@ function cancelarConsultaGeracao() {
         pedidoGeracao.abort();
         pedidoGeracao = null;
     }
+    desbloquearControlosGeracao();
     $('#loadingHorario').addClass('d-none');
     $('#tabelaHorarioCurso .btnEditarHorario').prop('disabled', false);
 }
@@ -892,6 +901,7 @@ function carregarHorarioCurso(idCurso, semestre, ano, gerarNovo = false) {
         clearTimeout(temporizadorGeracao);
         temporizadorGeracao = null;
         pedidoGeracao = null;
+        desbloquearControlosGeracao();
         $('#loadingHorario').addClass('d-none');
         $('#acoesHorarioCurso').removeClass('d-none');
         $('#btnGerarHorario').prop('disabled', false);
@@ -967,6 +977,14 @@ function carregarHorarioCurso(idCurso, semestre, ano, gerarNovo = false) {
         });
     }
 
+    let controlos = $('#btnDadosUtilizador');
+    if (gerarNovo) {
+        controlos = controlos.add('#utilizadorSelect, #horarioTabs button, #cursoSelect, #anoSelect, #semestreSelect, .btnEditarHorario');
+    }
+    controlos.each(function () {
+        controlosBloqueadosGeracao.push({ elemento: this, desativado: $(this).prop('disabled') });
+        $(this).prop('disabled', true);
+    });
     $('#btnGerarHorario, #btnGuardarNovoHorario, #btnValidarHorario').prop('disabled', true);
     $('#tabelaHorarioCurso .btnEditarHorario').prop('disabled', true);
     $('#resultadoValidacao').empty();
