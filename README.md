@@ -43,6 +43,18 @@ mvnw.cmd spring-boot:run
 
 Aceda à aplicação em `http://localhost:8080/`.
 
+## GitHub Codespaces
+
+Depois de disponibilizar o repositório no GitHub, abra **Code → Codespaces → Create codespace on NOVAVERSAO** ou selecione o ramo pretendido. O ambiente inclui Java 17 e reencaminha a porta 8080. No terminal do Codespace, execute:
+
+```sh
+cd classroom-scheduler
+bash mvnw spring-boot:run
+```
+
+Abra a aplicação através da URL da porta 8080 no separador **Ports**. Para executar os testes, use `bash mvnw test` na mesma pasta. Os dados em memória perdem-se quando a aplicação termina.
+
+
 ## Utilização
 
 1. Selecione um utilizador para consultar o horário pessoal e, quando aplicável, editar os seus dados e preferências.
