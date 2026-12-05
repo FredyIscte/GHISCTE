@@ -5,6 +5,7 @@ let utilizadoresMap = {};
 
 // Horários atualmente apresentados na tabela do curso.
 let horarios = [];
+let horariosComparacao1 = [];
 let horarios2 = [];
 //
 let horarioEmEdicao = null;
@@ -14,6 +15,8 @@ let origemTabela = null;
 // Permite ignorar respostas antigas ao mudar de curso.
 let pedidoHorarioCurso = 0;
 let pedidoComparacao = 0;
+let temporizadorGeracao = null;
+let pedidoGeracao = null;
 
 // Utilizador atualmente apresentado no modal.
 let utilizadorEmEdicao = null;
@@ -108,7 +111,7 @@ $(document).ready(function () {
         $('#semestreSelectPessoal').prop('disabled', true);
 
         // Invalida pedidos anteriores do horário do curso.
-        pedidoHorarioCurso++;
+        cancelarConsultaGeracao();
 
         $('#acoesHorarioCurso').addClass('d-none');
         $('#resultadoValidacao').empty();
@@ -374,6 +377,10 @@ $(document).ready(function () {
         }
     });
 
+    $('#curso-tab').on('hidden.bs.tab', function () {
+        cancelarConsultaGeracao();
+    });
+
     $('#curso-tab').on('shown.bs.tab', function () {
 
         const idUtilizador = $('#utilizadorSelect').val();
@@ -430,6 +437,7 @@ $(document).ready(function () {
      * Horário do curso.
      */
     $('#cursoSelect').change(function () {
+        cancelarConsultaGeracao();
         const idCurso = $(this).val();
         preencherTabela('#tabelaHorarioCurso', []);
 
@@ -448,6 +456,7 @@ $(document).ready(function () {
 
     });
     $('#anoSelect').change(function () {
+        cancelarConsultaGeracao();
         const ano = $(this).val();
         preencherTabela('#tabelaHorarioCurso', []);
 
@@ -467,7 +476,7 @@ $(document).ready(function () {
         const ano = $('#anoSelect').val();
         const semestre = $(this).val();
 
-        pedidoHorarioCurso++;
+        cancelarConsultaGeracao();
 
         $('#acoesHorarioCurso').addClass('d-none');
         $('#btnGuardarNovoHorario').prop('disabled', true);
@@ -613,7 +622,7 @@ $(document).ready(function () {
         const semestre = $('#semestreSelect').val();
         const ano = $('#anoSelect').val();
 
-        if (idCurso) {
+        if (idCurso && semestre && ano) {
             carregarHorarioCurso(idCurso, semestre, ano, true);
         }
     });
@@ -848,102 +857,151 @@ function carregarVersoes(idCurso, ano, semestre) {
 /*
  * Consulta ou geração de horários do curso.
  */
+function cancelarConsultaGeracao() {
+    pedidoHorarioCurso++;
+    clearTimeout(temporizadorGeracao);
+    temporizadorGeracao = null;
+    if (pedidoGeracao) {
+        pedidoGeracao.abort();
+        pedidoGeracao = null;
+    }
+    $('#loadingHorario').addClass('d-none');
+    $('#tabelaHorarioCurso .btnEditarHorario').prop('disabled', false);
+}
+
 function carregarHorarioCurso(idCurso, semestre, ano, gerarNovo = false) {
-    const pedidoAtual = ++pedidoHorarioCurso;
+    cancelarConsultaGeracao();
+    const pedidoAtual = pedidoHorarioCurso;
+    const utilizador = $('#utilizadorSelect').val();
+    const pedido = { idCurso: idCurso, semestre: semestre, anoCurricular: ano };
+    const guardarEstavaAtivo = !$('#btnGuardarNovoHorario').prop('disabled');
+    let falhasConsulta = 0;
 
-    const pedido = {
-        idCurso: idCurso,
-        semestre: semestre,
-        anoCurricular: ano
-    };
-
-    const url = gerarNovo
-        ? '/consulta/gerarHorariosCurso'
-        : '/consulta/horariosCurso';
-
-    $('#btnGerarHorario').prop('disabled', true);
-    $('#btnGuardarNovoHorario').prop('disabled', true);
-    $('#btnValidarHorario').prop('disabled', true);
-
-    $('#resultadoValidacao').empty();
-
-    if (gerarNovo) {
-        $('#loadingHorario').removeClass('d-none');
-        $('#cursoSelect').prop('disabled', true);
-        $('#utilizadorSelect').prop('disabled', true);
+    function pedidoValido() {
+        return pedidoAtual === pedidoHorarioCurso &&
+            $('#utilizadorSelect').val() === utilizador &&
+            $('#cursoSelect').val() === String(idCurso) &&
+            $('#anoSelect').val() === String(ano) &&
+            $('#semestreSelect').val() === String(semestre);
     }
 
-    $.ajax({
-        url: url,
+    function terminar(mensagem) {
+        if (!pedidoValido()) {
+            return;
+        }
+        clearTimeout(temporizadorGeracao);
+        temporizadorGeracao = null;
+        pedidoGeracao = null;
+        $('#loadingHorario').addClass('d-none');
+        $('#acoesHorarioCurso').removeClass('d-none');
+        $('#btnGerarHorario').prop('disabled', false);
+        $('#btnValidarHorario').prop('disabled', !horarios || horarios.length === 0);
+        $('#tabelaHorarioCurso .btnEditarHorario').prop('disabled', false);
+        if (mensagem) {
+            $('#btnGuardarNovoHorario').prop('disabled', !guardarEstavaAtivo);
+            $('#resultadoValidacao').empty().append(
+                $('<div>').addClass('alert alert-danger').text(mensagem)
+            );
+        }
+    }
+
+    function apresentarResultado(resultado) {
+        if (!pedidoValido()) {
+            return;
+        }
+        if (!Array.isArray(resultado)) {
+            terminar('A resposta não contém uma lista de horários.');
+            return;
+        }
+        preencherTabela('#tabelaHorarioCurso', resultado);
+        terminar();
+        if (gerarNovo && resultado.length > 0) {
+            $('#btnGuardarNovoHorario').prop('disabled', false);
+            validarHorarioCurso('/consulta/Validarhorario');
+        } else if (gerarNovo) {
+            $('#resultadoValidacao').append(
+                $('<div>').addClass('alert alert-warning').text('Não foi gerado nenhum horário.')
+            );
+        }
+    }
+
+    function consultarGeracao(id, resultado) {
+        if (!pedidoValido()) {
+            return;
+        }
+        pedidoGeracao = $.ajax({
+            url: '/consulta/geracoes/' + encodeURIComponent(id) + (resultado ? '/resultado' : ''),
+            type: 'GET',
+            dataType: 'json',
+            cache: false,
+            timeout: 15000,
+            success: function (resposta) {
+                if (!pedidoValido()) {
+                    return;
+                }
+                falhasConsulta = 0;
+                if (resultado) {
+                    apresentarResultado(resposta);
+                } else if (resposta.estado === 'CONCLUIDO') {
+                    consultarGeracao(id, true);
+                } else if (resposta.estado === 'PENDENTE' || resposta.estado === 'EM_EXECUCAO') {
+                    temporizadorGeracao = setTimeout(function () { consultarGeracao(id, false); }, 3000);
+                } else if (resposta.estado === 'FALHOU') {
+                    terminar('Não foi possível gerar o horário. Consulte os registos do servidor.');
+                } else {
+                    terminar('O servidor devolveu um estado de geração desconhecido.');
+                }
+            },
+            error: function (resposta, estado) {
+                if (!pedidoValido() || estado === 'abort') {
+                    return;
+                }
+                if ((resposta.status === 0 || resposta.status >= 500) && ++falhasConsulta <= 3) {
+                    temporizadorGeracao = setTimeout(function () { consultarGeracao(id, resultado); }, 3000);
+                } else {
+                    terminar(resposta.status === 404
+                        ? 'A geração não foi encontrada ou expirou.'
+                        : 'Não foi possível consultar a geração do horário.');
+                }
+            }
+        });
+    }
+
+    $('#btnGerarHorario, #btnGuardarNovoHorario, #btnValidarHorario').prop('disabled', true);
+    $('#tabelaHorarioCurso .btnEditarHorario').prop('disabled', true);
+    $('#resultadoValidacao').empty();
+    if (gerarNovo) {
+        $('#loadingHorario').removeClass('d-none');
+    }
+    pedidoGeracao = $.ajax({
+        url: gerarNovo ? '/consulta/geracoes' : '/consulta/horariosCurso',
         type: 'POST',
         contentType: 'application/json',
         dataType: 'json',
+        timeout: 15000,
         data: JSON.stringify(pedido),
-
-        success: function (horarios) {
-            if (
-                pedidoAtual !== pedidoHorarioCurso ||
-                $('#cursoSelect').val() !== String(idCurso)
-            ) {
+        success: function (resposta) {
+            if (!pedidoValido()) {
                 return;
             }
-
-            if (!Array.isArray(horarios)) {
-                alert('A resposta não contém uma lista de horários.');
-                return;
+            if (!gerarNovo) {
+                apresentarResultado(resposta);
+            } else if (resposta && resposta.id) {
+                consultarGeracao(resposta.id, false);
+            } else {
+                terminar('O servidor não devolveu o identificador da geração.');
             }
-
-            preencherTabela('#tabelaHorarioCurso', horarios);
-
-            $('#acoesHorarioCurso').removeClass('d-none');
-
-            const temHorarios = horarios.length > 0;
-
-            $('#btnValidarHorario').prop('disabled', !temHorarios);
-
-            if (gerarNovo && temHorarios) {
-                $('#btnGuardarNovoHorario').prop('disabled', false);
-                validarHorarioCurso('/consulta/Validarhorario');
-            }
-
-            if (gerarNovo && !temHorarios) {
-                alert('Não foi gerado nenhum horário.');
-            }
-
         },
-
-        error: function () {
-            if (
-                pedidoAtual !== pedidoHorarioCurso ||
-                $('#cursoSelect').val() !== String(idCurso)
-            ) {
+        error: function (resposta, estado) {
+            if (!pedidoValido() || estado === 'abort') {
                 return;
             }
-
-            alert(
-                gerarNovo
-                    ? 'Erro ao gerar o novo horário.'
-                    : 'Erro ao carregar os horários do curso.'
-            );
-
-            $('#btnValidarHorario').prop(
-                'disabled',
-                horarios.length === 0
-            );
-        },
-
-        complete: function () {
-            if (gerarNovo) {
-                $('#loadingHorario').addClass('d-none');
-                $('#cursoSelect').prop('disabled', false);
-                $('#utilizadorSelect').prop('disabled', false);
-            }
-
-            if (
-                pedidoAtual === pedidoHorarioCurso &&
-                $('#cursoSelect').val() === String(idCurso)
-            ) {
-                $('#btnGerarHorario').prop('disabled', false);
+            if (gerarNovo && resposta.status === 503) {
+                terminar('Existem demasiadas gerações em curso. Tente novamente mais tarde.');
+            } else if (gerarNovo && resposta.status === 0) {
+                terminar('Não foi possível confirmar o início da geração. Verifique a ligação antes de tentar novamente.');
+            } else {
+                terminar(gerarNovo ? 'Erro ao iniciar a geração do horário.' : 'Erro ao carregar os horários do curso.');
             }
         }
     });
@@ -954,7 +1012,9 @@ function carregarHorarioCurso(idCurso, semestre, ano, gerarNovo = false) {
  */
 function preencherTabela(idTabela, horariosnovo) {
 
-    horarios = horariosnovo;
+    if (idTabela === '#tabelaHorarioCurso') {
+        horarios = horariosnovo;
+    }
 
 
     const tbody = $(idTabela + ' tbody');
@@ -1033,7 +1093,7 @@ function preencherTabela(idTabela, horariosnovo) {
 
 function preencherTabelaComparacao(idTabela, horariosnovo) {
     if(idTabela === '#tabelaHorarioComparacao1'){
-        horarios = horariosnovo;
+        horariosComparacao1 = horariosnovo;
     } else{
         horarios2 = horariosnovo
     }
@@ -1907,7 +1967,7 @@ function validarHorarioComparacao() {
         });
     };
 
-    $.when(enviarValidacao(horarios), enviarValidacao(horarios2))
+    $.when(enviarValidacao(horariosComparacao1), enviarValidacao(horarios2))
         .done(function (primeira, segunda) {
             if (pedidoAtual !== pedidoComparacao) {
                 return;

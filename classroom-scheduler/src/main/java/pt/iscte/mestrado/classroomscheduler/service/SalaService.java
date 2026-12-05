@@ -2,6 +2,7 @@ package pt.iscte.mestrado.classroomscheduler.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import pt.iscte.mestrado.classroomscheduler.Entidades.Caracteristica;
 import pt.iscte.mestrado.classroomscheduler.Entidades.Horario;
 import pt.iscte.mestrado.classroomscheduler.Entidades.Sala;
@@ -43,6 +44,7 @@ public class SalaService implements SalaServiceI {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<SalaDTO> procurarSalas() {
         List<Sala> salas = salaRepository.findAll();
         return salas.stream().map(SalaMapper::toDTO).toList();
