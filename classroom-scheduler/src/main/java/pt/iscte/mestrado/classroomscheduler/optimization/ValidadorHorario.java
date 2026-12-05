@@ -70,65 +70,52 @@ public class ValidadorHorario {
      * @return número total de violações
      */
     public double contarViolacoesRestritas(List<HorarioDTO> horarios) {
-        double violacoes = 0.0;
+        return detalharViolacoesRestritas(horarios).values().stream().mapToDouble(Double::doubleValue).sum();
+    }
 
-        /*
-         * Valida cada horário individualmente.
-        */
-        for (int i = 0; i < horarios.size(); i++) {
+    public Map<String, Double> detalharViolacoesRestritas(List<HorarioDTO> horarios) {
+        Map<String, Double> detalhes = new LinkedHashMap<>();
+        detalhes.put("Professor habilitado", 0.0);
+        detalhes.put("Disponibilidade do professor", 0.0);
+        detalhes.put("Disponibilidade da sala", 0.0);
+        detalhes.put("Capacidade da sala", 0.0);
+        detalhes.put("Características da sala", 0.0);
+        detalhes.put("Período por ano curricular", 0.0);
+        detalhes.put("Conflitos entre anos diferentes", 0.0);
+        detalhes.put("Sobreposições do mesmo ano", 0.0);
 
-            HorarioDTO horario = horarios.get(i);
-
+        for (int indice = 0; indice < horarios.size(); indice++) {
+            HorarioDTO horario = horarios.get(indice);
             if (!professorPodeLecionarUC(horario, horario.getProfessor())) {
-                violacoes++;
+                detalhes.merge("Professor habilitado", 1.0, Double::sum);
             }
-
             if (!professorDisponivel(horario, horario.getProfessor())) {
-                violacoes++;
+                detalhes.merge("Disponibilidade do professor", 1.0, Double::sum);
             }
-
             if (!salaDisponivel(horario, true)) {
-                violacoes++;
+                detalhes.merge("Disponibilidade da sala", 1.0, Double::sum);
             }
-
             if (!capacidadeSalaValida(horario)) {
-                violacoes++;
+                detalhes.merge("Capacidade da sala", 1.0, Double::sum);
             }
-
             if (!salaTemCaracteristicasNecessarias(horario)) {
-                violacoes++;
+                detalhes.merge("Características da sala", 1.0, Double::sum);
             }
-
-
             if (!periodoPermitidoPorAnoCurricular(horario)) {
-                violacoes++;
+                detalhes.merge("Período por ano curricular", 1.0, Double::sum);
             }
-
-            for (int j = i + 1; j < horarios.size(); j++) {
-                HorarioDTO horario2=horarios.get(j);
-
-                Integer anoCurricular1 = horario.getTurma()
-                        .getUnidadeCurricular()
-                        .getAnoCurricular();
-                Integer anoCurricular2 = horario2.getTurma()
-                        .getUnidadeCurricular()
-                        .getAnoCurricular();
-                /*
-                 * Se os intervalos não se cruzam, não há conflito.
-                 */
-                if (!anoCurricular1.equals(anoCurricular2) && sobrepoe(horario, horario2)) {
-                    violacoes += contarConflitos(
-                            horario,
-                            horario2
-                    );
-                }
-                else if (sobrepoe(horario, horario2)) {
-                    violacoes=violacoes+1000;
+            for (int outroIndice = indice + 1; outroIndice < horarios.size(); outroIndice++) {
+                HorarioDTO outroHorario = horarios.get(outroIndice);
+                Integer ano = horario.getTurma().getUnidadeCurricular().getAnoCurricular();
+                Integer outroAno = outroHorario.getTurma().getUnidadeCurricular().getAnoCurricular();
+                if (!ano.equals(outroAno) && sobrepoe(horario, outroHorario)) {
+                    detalhes.merge("Conflitos entre anos diferentes", contarConflitos(horario, outroHorario), Double::sum);
+                } else if (sobrepoe(horario, outroHorario)) {
+                    detalhes.merge("Sobreposições do mesmo ano", 1000.0, Double::sum);
                 }
             }
         }
-
-        return violacoes;
+        return detalhes;
     }
 
     /**
@@ -140,58 +127,91 @@ public class ValidadorHorario {
      * @return valor total de penalização
      */
     public double calcularPenalizacaoPreferencias(List<HorarioDTO> horarios) {
-        double penalizacaoTotal = 0.0;
+        return detalharPenalizacaoPreferencias(horarios).values().stream().mapToDouble(Double::doubleValue).sum();
+    }
 
-        /*
-         * Agrupa os horários por professor.
-         */
-        Map<Integer, List<HorarioDTO>> horariosPorProfessor =
-                horarios.stream()
-                        .collect(Collectors.groupingBy(
-                                horario -> horario.getProfessor().getId()
-                        ));
+    public Map<String, Double> detalharPenalizacaoPreferencias(List<HorarioDTO> horarios) {
+        Map<String, Double> detalhes = new LinkedHashMap<>();
+        detalhes.put("Período preferido", 0.0);
+        detalhes.put("Máximo de horas por dia", 0.0);
+        detalhes.put("Máximo de horas consecutivas", 0.0);
+        detalhes.put("Buracos no horário", 0.0);
+        detalhes.put("Concentração de aulas", 0.0);
+        Map<Integer, List<HorarioDTO>> horariosPorProfessor = horarios.stream()
+                .collect(Collectors.groupingBy(horario -> horario.getProfessor().getId()));
 
-        for (List<HorarioDTO> horariosProfessor
-                : horariosPorProfessor.values()) {
-
-            UtilizadorDTO professor = horariosProfessor.get(0).getProfessor();
-            PreferenciaDTO preferencia = professor.getPreferencia();
-
-            /*
-             * Se o professor não tiver preferências,
-             * não existe penalização.
-             */
+        for (List<HorarioDTO> horariosProfessor : horariosPorProfessor.values()) {
+            PreferenciaDTO preferencia = horariosProfessor.get(0).getProfessor().getPreferencia();
             if (preferencia == null) {
                 continue;
             }
-
-            penalizacaoTotal += penalizarPeriodoPreferido(
-                    horariosProfessor,
-                    preferencia
-            );
-
-            penalizacaoTotal += penalizarMaximoHorasDia(
-                    horariosProfessor,
-                    preferencia
-            );
-
-            penalizacaoTotal += penalizarMaximoHorasConsecutivas(
-                    horariosProfessor,
-                    preferencia
-            );
-
-            penalizacaoTotal += penalizarBuracosHorario(
-                    horariosProfessor,
-                    preferencia
-            );
-
-            penalizacaoTotal += penalizarConcentracaoAulas(
-                    horariosProfessor,
-                    preferencia
-            );
+            detalhes.merge("Período preferido", penalizarPeriodoPreferido(horariosProfessor, preferencia), Double::sum);
+            detalhes.merge("Máximo de horas por dia", penalizarMaximoHorasDia(horariosProfessor, preferencia), Double::sum);
+            detalhes.merge("Máximo de horas consecutivas", penalizarMaximoHorasConsecutivas(horariosProfessor, preferencia), Double::sum);
+            detalhes.merge("Buracos no horário", penalizarBuracosHorario(horariosProfessor, preferencia), Double::sum);
+            detalhes.merge("Concentração de aulas", penalizarConcentracaoAulas(horariosProfessor, preferencia), Double::sum);
         }
+        return detalhes;
+    }
 
-        return penalizacaoTotal;
+    public List<String> violacoesPreferencias(List<HorarioDTO> horarios) {
+        List<String> mensagens = new ArrayList<>();
+        Map<Integer, List<HorarioDTO>> horariosPorProfessor = horarios.stream()
+                .collect(Collectors.groupingBy(horario -> horario.getProfessor().getId(), LinkedHashMap::new, Collectors.toList()));
+
+        for (List<HorarioDTO> horariosProfessor : horariosPorProfessor.values()) {
+            UtilizadorDTO professor = horariosProfessor.get(0).getProfessor();
+            PreferenciaDTO preferencia = professor.getPreferencia();
+            if (preferencia == null) {
+                continue;
+            }
+            String nome = professor.getNome() != null ? professor.getNome() : "Professor " + professor.getId();
+            List<String> periodos = new ArrayList<>();
+            if (Boolean.TRUE.equals(preferencia.getPrefereManha())) periodos.add("manhã");
+            if (Boolean.TRUE.equals(preferencia.getPrefereTarde())) periodos.add("tarde");
+            if (Boolean.TRUE.equals(preferencia.getPrefereNoite())) periodos.add("noite");
+            for (HorarioDTO horario : horariosProfessor) {
+                if (penalizarPeriodoPreferido(List.of(horario), preferencia) > 0) {
+                    mensagens.add(nome + ": prefere lecionar no período da " + String.join(", ", periodos)
+                            + "; a aula " + descreverAula(horario) + " não respeita essa preferência.");
+                }
+            }
+            Map<String, List<HorarioDTO>> horariosPorDia = horariosProfessor.stream()
+                    .collect(Collectors.groupingBy(HorarioDTO::getDiaSemana, LinkedHashMap::new, Collectors.toList()));
+            for (Map.Entry<String, List<HorarioDTO>> entrada : horariosPorDia.entrySet()) {
+                List<HorarioDTO> horariosDia = entrada.getValue().stream()
+                        .sorted(Comparator.comparing(HorarioDTO::getHoraInicio)).toList();
+                String aulas = horariosDia.stream().map(this::descreverAula).collect(Collectors.joining(", "));
+                if (penalizarMaximoHorasDia(horariosDia, preferencia) > 0) {
+                    mensagens.add(nome + ": a preferência de máximo de " + preferencia.getMaxHorasDia()
+                            + " horas por dia foi ultrapassada em " + entrada.getKey() + ": " + aulas + ".");
+                }
+                if (penalizarMaximoHorasConsecutivas(horariosDia, preferencia) > 0) {
+                    mensagens.add(nome + ": a preferência de máximo de " + preferencia.getMaxHorasConsecutivas()
+                            + " horas consecutivas foi ultrapassada em " + entrada.getKey() + ": " + aulas + ".");
+                }
+                for (int indice = 0; indice + 1 < horariosDia.size(); indice++) {
+                    HorarioDTO anterior = horariosDia.get(indice);
+                    HorarioDTO seguinte = horariosDia.get(indice + 1);
+                    if (penalizarBuracosHorario(List.of(anterior, seguinte), preferencia) > 0) {
+                        mensagens.add(nome + ": prefere evitar buracos no horário; em " + entrada.getKey()
+                                + " existe um intervalo entre " + descreverAula(anterior) + " e " + descreverAula(seguinte) + ".");
+                    }
+                }
+            }
+            if (penalizarConcentracaoAulas(horariosProfessor, preferencia) > 0) {
+                String aulas = horariosProfessor.stream().map(this::descreverAula).collect(Collectors.joining(", "));
+                mensagens.add(nome + ": prefere concentrar as aulas, mas estas estão distribuídas por vários dias: " + aulas + ".");
+            }
+        }
+        return mensagens;
+    }
+
+    private String descreverAula(HorarioDTO horario) {
+        String uc = horario.getTurma() != null && horario.getTurma().getUnidadeCurricular() != null
+                && horario.getTurma().getUnidadeCurricular().getNome() != null
+                ? horario.getTurma().getUnidadeCurricular().getNome() : "UC não identificada";
+        return uc + " (" + horario.getDiaSemana() + ", " + horario.getHoraInicio() + "–" + horario.getHoraFim() + ")";
     }
 
     /**

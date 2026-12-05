@@ -300,6 +300,43 @@
 
                         </div>
 
+                        <section id="comparacaoMetricas" class="d-none mb-4" aria-live="polite">
+                            <h3>Comparação das penalizações</h3>
+                            <p>Quanto menor penalização melhor o resultado</p>
+
+                            <div class="row">
+
+                                <!-- Tabela -->
+                                <div class="col-lg-5">
+                                    <div class="table-responsive">
+                                        <table class="table table-striped table-bordered">
+                                            <thead>
+                                            <tr>
+                                                <th>Penalizações</th>
+                                                <th id="cabecalhoVersao1"></th>
+                                                <th id="cabecalhoVersao2"></th>
+                                            </tr>
+                                            </thead>
+                                            <tbody id="tabelaMetricasComparacao"></tbody>
+                                        </table>
+                                    </div>
+                                </div>
+
+                                <!-- Gráfico -->
+                                <div class="col-lg-7 mb-3 d-flex justify-content-center align-items-center">
+                                    <div class="text-center">
+                                        <canvas id="graficoComparacao"
+                                                width="700"
+                                                height="540"
+                                                class="img-fluid">
+                                        </canvas>
+
+                                        <div id="legendaComparacao" class="mt-2"></div>
+                                    </div>
+                                </div>
+
+                            </div>
+                        </section>
 
                         <label class="form-label">
                             Horario:

@@ -13,6 +13,7 @@ let origemTabela = null;
 
 // Permite ignorar respostas antigas ao mudar de curso.
 let pedidoHorarioCurso = 0;
+let pedidoComparacao = 0;
 
 // Utilizador atualmente apresentado no modal.
 let utilizadorEmEdicao = null;
@@ -395,6 +396,9 @@ $(document).ready(function () {
     });
 
     $('#comparacao-tab').on('shown.bs.tab', function () {
+        pedidoComparacao++;
+        $('#comparacaoMetricas').addClass('d-none');
+        $('#btnValidarHorarioComparacao').text('Validar');
 
         const idUtilizador = $('#utilizadorSelect').val();
 
@@ -476,6 +480,12 @@ $(document).ready(function () {
         }
 
 
+    });
+
+    $('#cursoSelectComparacao, #anoSelectComparacao, #semestreSelectComparacao, #versaoSelect1, #versaoSelect2').change(function () {
+        pedidoComparacao++;
+        $('#comparacaoMetricas').addClass('d-none');
+        $('#btnValidarHorarioComparacao').text('Validar');
     });
 
     $('#cursoSelectComparacao').change(function () {
@@ -579,6 +589,8 @@ $(document).ready(function () {
         const semestre = $('#semestreSelectComparacao').val();
 
         $('#btnValidarHorarioComparacao').prop('disabled', true);
+        $('#btnAtivarVersao1').prop('disabled', true);
+        $('#btnAtivarVersao2').prop('disabled', true);
         $('#resultadovalidacaoComparacao1').empty();
         $('#resultadovalidacaoComparacao2').empty();
         preencherTabelaComparacao('#tabelaHorarioComparacao1', []);
@@ -785,6 +797,11 @@ function carregarVersoes(idCurso, ano, semestre) {
         data: JSON.stringify(pedido),
 
         success: function (versoes) {
+            if ($('#cursoSelectComparacao').val() !== String(idCurso) ||
+                $('#anoSelectComparacao').val() !== String(ano) ||
+                $('#semestreSelectComparacao').val() !== String(semestre)) {
+                return;
+            }
 
             const select = $('#versaoSelect1');
             const select2 = $('#versaoSelect2');
@@ -1191,7 +1208,7 @@ function apresentarResultadoValidacao(validacao, url, resultado) {
             preferencias
         );
     }
-    else{
+    else {
         adicionarListaValidacao(
             resultado,
             'alert-success',
@@ -1307,31 +1324,26 @@ function submeterAlteracaoHorario() {
                 const preferencias = validacao?.penalizacaoPreferencias;
                 const resultado = $('#resultadoValidacaoHP');
                 resultado.empty();
-                if(restritas?.length > 0 || preferencias?.length > 0){
+                if (restritas?.length > 0) {
                     adicionarListaValidacao(
                         resultado,
                         'alert-danger',
                         'Violações das regras obrigatórias:',
                         restritas
                     );
-
-                    adicionarListaValidacao(
-                        resultado,
-                        'alert-warning',
-                        'Avisos sobre preferências:',
-                        preferencias
-                    );
-
+                    if (preferencias?.length > 0) {
+                        adicionarListaValidacao(resultado, 'alert-warning', 'Avisos sobre preferências:', preferencias);
+                    }
                 } else {
-
-                    alert('Horário atualizado com sucesso.');
                     bootstrap.Modal.getInstance(
                         document.getElementById('editarHorarioModal')
                     ).hide();
-
-                    const idUtilizador = $('#utilizadorSelect').val();
                     carregarHorario();
-
+                    const destino = $('#resultadoValidacaoHP').empty();
+                    destino.append($('<div>').addClass('alert alert-success').text('Horário atualizado com sucesso.'));
+                    if (preferencias?.length > 0) {
+                        adicionarListaValidacao(destino, 'alert-warning', 'Avisos sobre preferências:', preferencias);
+                    }
                 }
 
 
@@ -1834,6 +1846,7 @@ function submeterDadosUtilizador() {
 }
 
 function carregarVerHorarioCurso(idCurso, semestre, ano, versao1, versao2) {
+    const pedidoAtual = pedidoComparacao;
     const pedido = {
         idCurso: idCurso,
         semestre: semestre,
@@ -1852,8 +1865,9 @@ function carregarVerHorarioCurso(idCurso, semestre, ano, versao1, versao2) {
         data: JSON.stringify(pedido),
 
         success: function (resposta) {
-
-
+            if (pedidoAtual !== pedidoComparacao) {
+                return;
+            }
 
             preencherTabelaComparacao('#tabelaHorarioComparacao1', resposta.horario1);
             preencherTabelaComparacao('#tabelaHorarioComparacao2', resposta.horario2);
@@ -1866,37 +1880,156 @@ function carregarVerHorarioCurso(idCurso, semestre, ano, versao1, versao2) {
         },
 
         error: function () {
-
-            alert('Erro ao carregar os horários do curso.');
-
-
+            if (pedidoAtual === pedidoComparacao) {
+                alert('Erro ao carregar os horários do curso.');
+            }
         },
 
     });
 }
 
 function validarHorarioComparacao() {
+    const pedidoAtual = ++pedidoComparacao;
+    const versao1 = $('#versaoSelect1').val();
+    const versao2 = $('#versaoSelect2').val();
+    const url = '/consulta/Validarhorario';
+    $('#resultadovalidacaoComparacao1, #resultadovalidacaoComparacao2').empty();
+    $('#comparacaoMetricas').addClass('d-none');
+    $('#btnValidarHorarioComparacao').prop('disabled', true).text('A validar...');
 
+    const enviarValidacao = function (lista) {
+        return $.ajax({
+            url: url,
+            type: 'POST',
+            contentType: 'application/json',
+            dataType: 'json',
+            data: JSON.stringify(lista)
+        });
+    };
 
-    $('#resultadovalidacaoComparacao1').empty();
-    $('#resultadovalidacaoComparacao2').empty();
+    $.when(enviarValidacao(horarios), enviarValidacao(horarios2))
+        .done(function (primeira, segunda) {
+            if (pedidoAtual !== pedidoComparacao) {
+                return;
+            }
+            apresentarResultadoValidacao(primeira[0], url, $('#resultadovalidacaoComparacao1'));
+            apresentarResultadoValidacao(segunda[0], url, $('#resultadovalidacaoComparacao2'));
+            apresentarGraficoComparacao(primeira[0], segunda[0], versao1, versao2);
+        })
+        .fail(function () {
+            if (pedidoAtual === pedidoComparacao) {
+                $('#resultadovalidacaoComparacao1').append(
+                    $('<div>').addClass('alert alert-danger').text('Não foi possível comparar as versões.')
+                );
+            }
+        })
+        .always(function () {
+            if (pedidoAtual === pedidoComparacao) {
+                $('#btnValidarHorarioComparacao').prop('disabled', false).text('Validar');
+            }
+        });
+}
 
-    $('#btnValidarHorarioComparacao')
-        .prop('disabled', true)
-        .text('A validar...');
+function apresentarGraficoComparacao(primeira, segunda, versao1, versao2) {
+    const restricoes1 = primeira.detalhesRestricoes;
+    const restricoes2 = segunda.detalhesRestricoes;
+    const preferencias1 = primeira.detalhesPreferencias;
+    const preferencias2 = segunda.detalhesPreferencias;
+    if (!restricoes1 || !restricoes2 || !preferencias1 || !preferencias2) {
+        $('#resultadovalidacaoComparacao1').append(
+            $('<div>').addClass('alert alert-danger').text('Os detalhes da comparação não estão disponíveis.')
+        );
+        return;
+    }
 
-    const resultado = $('#resultadovalidacaoComparacao1');
-    const resultado2 = $('#resultadovalidacaoComparacao2');
+    const soma = function (valores) {
+        return Object.values(valores).reduce(function (total, valor) { return total + valor; }, 0);
+    };
+    const metricas = [];
+    Object.keys(restricoes1).forEach(function (nome) {
+        metricas.push({ nome: 'Restrição: ' + nome, valores: [restricoes1[nome], restricoes2[nome]] });
+    });
+    Object.keys(preferencias1).forEach(function (nome) {
+        metricas.push({ nome: 'Preferência: ' + nome, valores: [preferencias1[nome], preferencias2[nome]] });
+    });
 
-    validar('/consulta/Validarhorario', horarios, resultado);
+    $('#cabecalhoVersao1').text('Versão ' + versao1);
+    $('#cabecalhoVersao2').text('Versão ' + versao2);
+    $('#legendaComparacao').empty()
+        .append($('<span>').css('color', '#0d6efd').text('■ Versão ' + versao1))
+        .append(document.createTextNode('    '))
+        .append($('<span>').css('color', '#dc3545').text('■ Versão ' + versao2));
+    const corpo = $('#tabelaMetricasComparacao').empty();
+    metricas.forEach(function (metrica, indice) {
+        corpo.append($('<tr>')
+            .append($('<th>').attr('scope', 'row').text((indice + 1) + '. ' + metrica.nome))
+            .append($('<td>').text(metrica.valores[0].toLocaleString('pt-PT', { maximumFractionDigits: 2 })))
+            .append($('<td>').text(metrica.valores[1].toLocaleString('pt-PT', { maximumFractionDigits: 2 }))));
+    });
 
-    validar('/consulta/Validarhorario', horarios2, resultado2);
+    const canvas = document.getElementById('graficoComparacao');
+    canvas.height = Math.max(540, metricas.length * 24 + 40);
+    const contexto = canvas.getContext('2d');
+    contexto.clearRect(0, 0, canvas.width, canvas.height);
 
-    $('#btnValidarHorarioComparacao')
-        .prop('disabled', false)
-        .text('Validar');
+    const margemEsquerda = 180;
+    const margemDireita = 20;
+    const margemTopo = 20;
+    const margemFundo = 20;
+    const larguraGrafico = canvas.width - margemEsquerda - margemDireita;
+    const alturaGrafico = canvas.height - margemTopo - margemFundo;
+    
+    const maximo = Math.max(...metricas.flatMap(m => m.valores));
+    const escalaHorizontal = larguraGrafico / (maximo > 0 ? maximo : 1);
+    
+    const alturaLinha = alturaGrafico / metricas.length;
+    const alturaBarraCada = Math.max((alturaLinha - 6) / 2, 8);
+    const espacamento = 2;
 
+    contexto.fillStyle = '#212529';
+    contexto.font = '11px sans-serif';
+    contexto.textAlign = 'right';
+    contexto.textBaseline = 'middle';
 
+    metricas.forEach(function (metrica, indice) {
+        const yCentro = margemTopo + indice * alturaLinha + alturaLinha / 2;
+        contexto.fillText(metrica.nome, margemEsquerda - 8, yCentro, 170);
+    });
+
+    const cores = ['#0d6efd', '#dc3545'];
+    contexto.textAlign = 'left';
+    contexto.font = '10px sans-serif';
+
+    metricas.forEach(function (metrica, indice) {
+        const yCentro = margemTopo + indice * alturaLinha + alturaLinha / 2;
+
+        cores.forEach(function (cor, versaoIdx) {
+            const valor = metrica.valores[versaoIdx];
+            const largura = valor * escalaHorizontal;
+            
+            let yBarra;
+            if (versaoIdx === 0) {
+                yBarra = yCentro - alturaBarraCada - espacamento;
+            } else {
+                yBarra = yCentro + espacamento;
+            }
+
+            contexto.fillStyle = cor;
+            contexto.fillRect(margemEsquerda, yBarra, largura, alturaBarraCada);
+
+            contexto.strokeStyle = cor;
+            contexto.lineWidth = 1;
+            contexto.strokeRect(margemEsquerda, yBarra, largura, alturaBarraCada);
+
+            if (largura > 40) {
+                contexto.fillStyle = '#ffffff';
+                contexto.font = 'bold 10px sans-serif';
+                contexto.fillText(valor.toLocaleString('pt-PT', { maximumFractionDigits: 2 }), margemEsquerda + largura - 4, yBarra + alturaBarraCada / 2);
+            }
+        });
+    });
+
+    $('#comparacaoMetricas').removeClass('d-none');
 }
 
 function validar(url, horariosEnviados, resultado) {

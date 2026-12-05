@@ -199,6 +199,9 @@ public class HorarioControler {
 
         ValidacaoDTO validacao = new ValidacaoDTO();
         validacao.setValidacoesRestritas(validadorHorario.violacoesRestritas(horariosDTOS));
+        validacao.setPenalizacaoPreferencias(validadorHorario.violacoesPreferencias(horariosDTOS));
+        validacao.setDetalhesRestricoes(validadorHorario.detalharViolacoesRestritas(horariosDTOS));
+        validacao.setDetalhesPreferencias(validadorHorario.detalharPenalizacaoPreferencias(horariosDTOS));
         return validacao;
     }
 
@@ -213,6 +216,7 @@ public class HorarioControler {
 
         ValidacaoDTO validacao = new ValidacaoDTO();
         validacao.setValidacoesRestritas(validadorHorario.violacoesRestritas(horariosDTOS));
+        validacao.setPenalizacaoPreferencias(validadorHorario.violacoesPreferencias(horariosDTOS));
 
         horarioService.gravarHorarios(horariosDTOS);
 
@@ -246,7 +250,8 @@ public class HorarioControler {
 
         ValidacaoDTO validacao = new ValidacaoDTO();
         validacao.setValidacoesRestritas(validadorHorario.violacoesRestritas(horario, false));
-        if(validacao.getValidacoesRestritas().isEmpty() && validacao.getPenalizacaoPreferencias().isEmpty()){
+        validacao.setPenalizacaoPreferencias(validadorHorario.violacoesPreferencias(List.of(horario)));
+        if(validacao.getValidacoesRestritas().isEmpty()){
             horarioService.atualizar(horario);
         }
         return validacao;
