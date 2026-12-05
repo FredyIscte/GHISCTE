@@ -53,7 +53,7 @@ bash mvnw spring-boot:run
 ```
 
 Abra a aplicação através da URL da porta 8080 no separador **Ports**. Para executar os testes, use `bash mvnw test` na mesma pasta. Os dados em memória perdem-se quando a aplicação termina.
-
+obs: para utilizar o Codespaces é preciso fazer o login no git
 
 ## Utilização
 
